@@ -1,0 +1,19 @@
+[project]
+name = "portal-backend"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "boto3>=1.43.55",
+    "django>=6.0.7",
+    "django-cors-headers>=4.9.0",
+    "django-filter>=26.1",
+    "django-storages>=1.14.6",
+    "django-tenants>=3.10.2",
+    "djangorestframework>=3.17.1",
+    "djangorestframework-simplejwt>=5.5.1",
+    "drf-spectacular>=0.30.0",
+    "psycopg2-binary>=2.9.12",
+    "python-dotenv>=1.2.2",
+]
