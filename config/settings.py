@@ -43,8 +43,8 @@ TENANT_APPS = [
     "django.contrib.contenttypes",
     "django.contrib.auth",
     "apps.accounts",
-    # Business-domain apps added in later phases live here, e.g.:
-    # "apps.programs", "apps.batches", "apps.enrolments", "apps.quizzes", ...
+    "apps.programs",
+    # More business-domain apps added in later phases live here.
 ]
 
 INSTALLED_APPS = list(SHARED_APPS) + [
