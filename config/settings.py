@@ -1,10 +1,9 @@
 """
 Django settings for the Training Portal backend.
 
-This file REPLACES the settings.py that `django-admin startproject config .`
-generates. See docs/ASSUMPTIONS_AND_DECISIONS.md (D-001, D-002) for why
-django-tenants is used instead of the FastAPI/SQLAlchemy approach in the
-original spec.
+Phase 2 update: adds apps.accounts (custom User model) to both SHARED_APPS
+and TENANT_APPS (same pattern as django.contrib.auth itself), and sets
+AUTH_USER_MODEL. See docs/ASSUMPTIONS_AND_DECISIONS.md.
 """
 
 import os
@@ -29,6 +28,7 @@ SHARED_APPS = [
 
     "django.contrib.contenttypes",
     "django.contrib.auth",
+    "apps.accounts",    # custom User model — also in TENANT_APPS, see below
     "django.contrib.admin",
     "django.contrib.sessions",
     "django.contrib.messages",
@@ -42,6 +42,7 @@ SHARED_APPS = [
 TENANT_APPS = [
     "django.contrib.contenttypes",
     "django.contrib.auth",
+    "apps.accounts",
     # Business-domain apps added in later phases live here, e.g.:
     # "apps.programs", "apps.batches", "apps.enrolments", "apps.quizzes", ...
 ]
@@ -52,6 +53,8 @@ INSTALLED_APPS = list(SHARED_APPS) + [
 
 TENANT_MODEL = "tenants.Tenant"
 TENANT_DOMAIN_MODEL = "tenants.Domain"
+
+AUTH_USER_MODEL = "accounts.User"
 
 MIDDLEWARE = [
     "django_tenants.middleware.main.TenantMainMiddleware",  # must be first
