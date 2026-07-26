@@ -2,6 +2,8 @@ from rest_framework import permissions, viewsets
 
 from apps.accounts.models import Role
 from apps.accounts.permissions import HasRole
+from apps.audit.models import log_action
+from apps.notifications.models import NotificationType, notify
 
 from .models import Batch, Enrolment, Lesson, Module, Program
 from .serializers import (
@@ -36,6 +38,18 @@ class ProgramViewSet(viewsets.ModelViewSet):
         if program_status:
             qs = qs.filter(status=program_status)
         return qs
+
+    def perform_create(self, serializer):
+        instance = serializer.save()
+        log_action(self.request.user, "program.created", instance, title=instance.title)
+
+    def perform_update(self, serializer):
+        instance = serializer.save()
+        log_action(self.request.user, "program.updated", instance, title=instance.title)
+
+    def perform_destroy(self, instance):
+        log_action(self.request.user, "program.deleted", instance, title=instance.title)
+        instance.delete()
 
 
 class ModuleViewSet(viewsets.ModelViewSet):
@@ -116,6 +130,24 @@ class EnrolmentViewSet(viewsets.ModelViewSet):
         user = self.request.user
         # Students may only enrol themselves; staff roles may enrol anyone.
         if user.role == Role.STUDENT:
-            serializer.save(student=user)
+            enrolment = serializer.save(student=user)
         else:
-            serializer.save()
+            enrolment = serializer.save()
+
+        log_action(
+            user, "enrolment.created", enrolment,
+            batch=str(enrolment.batch_id), student=str(enrolment.student_id),
+        )
+        notify(
+            enrolment.student,
+            NotificationType.ENROLMENT,
+            title=f"You're enrolled in {enrolment.batch.program.title}",
+            body=f"Batch: {enrolment.batch.name}",
+        )
+        if enrolment.batch.instructor:
+            notify(
+                enrolment.batch.instructor,
+                NotificationType.ENROLMENT,
+                title=f"New enrolment in {enrolment.batch.name}",
+                body=f"{enrolment.student.full_name} joined {enrolment.batch.program.title}",
+            )

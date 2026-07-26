@@ -45,6 +45,8 @@ TENANT_APPS = [
     "apps.accounts",
     "apps.programs",
     "apps.progress",
+    "apps.notifications",
+    "apps.audit",
     # More business-domain apps added in later phases live here.
 ]
 

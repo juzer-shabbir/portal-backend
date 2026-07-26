@@ -5,6 +5,8 @@ from rest_framework.response import Response
 
 from apps.accounts.models import Role
 from apps.accounts.permissions import HasRole
+from apps.audit.models import log_action
+from apps.notifications.models import NotificationType, notify
 
 from .models import (
     Assignment,
@@ -137,6 +139,16 @@ class QuizAttemptViewSet(viewsets.ModelViewSet):
             answer.selected_choices.set(item["selected_choices"])
 
         score = attempt.grade()
+        log_action(
+            request.user, "quiz_attempt.submitted", attempt,
+            quiz=str(attempt.quiz_id), score=score, passed=attempt.passed,
+        )
+        notify(
+            attempt.student,
+            NotificationType.QUIZ_RESULT,
+            title=f"Quiz result: {attempt.quiz.title}",
+            body=f"Score: {score}% — {'Passed' if attempt.passed else 'Not passed'}",
+        )
         return Response(
             {
                 "score": score,
@@ -188,4 +200,15 @@ class AssignmentSubmissionViewSet(viewsets.ModelViewSet):
         )
         serializer.is_valid(raise_exception=True)
         serializer.save()
+
+        log_action(
+            request.user, "assignment_submission.graded", submission,
+            grade=submission.grade, status=submission.status,
+        )
+        notify(
+            submission.student,
+            NotificationType.ASSIGNMENT_GRADED,
+            title=f"Assignment graded: {submission.assignment.title}",
+            body=f"Grade: {submission.grade}/{submission.assignment.max_score}",
+        )
         return Response(AssignmentSubmissionSerializer(submission).data)
