@@ -44,6 +44,7 @@ TENANT_APPS = [
     "django.contrib.auth",
     "apps.accounts",
     "apps.programs",
+    "apps.progress",
     # More business-domain apps added in later phases live here.
 ]
 
