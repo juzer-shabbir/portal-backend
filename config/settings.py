@@ -48,7 +48,9 @@ TENANT_APPS = [
     "apps.notifications",
     "apps.audit",
     "apps.reports",
+    "apps.tenant_settings",
     "apps.files",
+
     # More business-domain apps added in later phases live here.
 ]
 

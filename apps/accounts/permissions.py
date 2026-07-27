@@ -40,3 +40,9 @@ class IsManager(HasRole):
 
 class IsStudent(HasRole):
     allowed_roles = (Role.STUDENT,)
+
+
+class IsStaffRole(HasRole):
+    """Any non-student role — used for viewing the user directory and student progress."""
+
+    allowed_roles = (Role.TENANT_ADMIN, Role.PROVIDER_ADMIN, Role.INSTRUCTOR, Role.MANAGER)

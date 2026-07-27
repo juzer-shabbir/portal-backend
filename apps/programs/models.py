@@ -154,7 +154,9 @@ class Batch(models.Model):
 
     @property
     def seats_taken(self):
-        return self.enrolments.exclude(status=EnrolmentStatus.DROPPED).count()
+        return self.enrolments.exclude(
+            status__in=[EnrolmentStatus.DROPPED, EnrolmentStatus.REJECTED]
+        ).count()
 
     @property
     def is_full(self):
@@ -162,10 +164,12 @@ class Batch(models.Model):
 
 
 class EnrolmentStatus(models.TextChoices):
+    PENDING = "pending", "Pending Approval"
     ENROLLED = "enrolled", "Enrolled"
     IN_PROGRESS = "in_progress", "In Progress"
     COMPLETED = "completed", "Completed"
     DROPPED = "dropped", "Dropped"
+    REJECTED = "rejected", "Rejected"
 
 
 class Enrolment(models.Model):

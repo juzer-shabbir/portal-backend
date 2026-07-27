@@ -108,6 +108,12 @@ class QuizAttemptViewSet(viewsets.ModelViewSet):
         qs = QuizAttempt.objects.select_related("quiz", "student")
         if user.role == Role.STUDENT:
             qs = qs.filter(student=user)
+        else:
+            # Staff may look up a specific student's history (e.g. a
+            # progress-review page) — students can only ever see their own.
+            student_id = self.request.query_params.get("student")
+            if student_id:
+                qs = qs.filter(student_id=student_id)
         quiz_id = self.request.query_params.get("quiz")
         if quiz_id:
             qs = qs.filter(quiz_id=quiz_id)
@@ -186,6 +192,10 @@ class AssignmentSubmissionViewSet(viewsets.ModelViewSet):
         qs = AssignmentSubmission.objects.select_related("assignment", "student")
         if user.role == Role.STUDENT:
             qs = qs.filter(student=user)
+        else:
+            student_id = self.request.query_params.get("student")
+            if student_id:
+                qs = qs.filter(student_id=student_id)
         assignment_id = self.request.query_params.get("assignment")
         if assignment_id:
             qs = qs.filter(assignment_id=assignment_id)

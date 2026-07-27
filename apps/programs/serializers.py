@@ -1,5 +1,7 @@
 from rest_framework import serializers
+
 from apps.accounts.models import Role
+
 from .models import Batch, Enrolment, Lesson, Module, Program
 
 
@@ -89,8 +91,16 @@ class EnrolmentSerializer(serializers.ModelSerializer):
         student = attrs.get("student", getattr(self.instance, "student", None))
 
         if self.instance is None:
-            if Enrolment.objects.filter(batch=batch, student=student).exists():
-                raise serializers.ValidationError("This student is already enrolled in this batch.")
+            # A previously dropped or rejected request shouldn't block a
+            # fresh one — only an active/pending/completed record counts
+            # as "already has a relationship with this batch".
+            existing = Enrolment.objects.filter(batch=batch, student=student).exclude(
+                status__in=["dropped", "rejected"]
+            )
+            if existing.exists():
+                raise serializers.ValidationError(
+                    "This student already has an active enrolment or pending request for this batch."
+                )
             if batch.is_full:
                 raise serializers.ValidationError("This batch is full.")
 

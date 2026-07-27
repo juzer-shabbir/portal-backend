@@ -73,7 +73,12 @@ class RegisterSerializer(serializers.ModelSerializer):
 class InvitationCreateSerializer(serializers.ModelSerializer):
     class Meta:
         model = Invitation
-        fields = ["email", "role"]
+        fields = ["email", "role", "token", "expires_at"]
+        # token/expires_at are set by the server on create, never supplied
+        # by the client — but ARE returned in the response, since without
+        # real email delivery this is how the admin hands the invitation
+        # to the invitee (e.g. copy a registration link).
+        read_only_fields = ["token", "expires_at"]
 
     def validate_role(self, value):
         request = self.context["request"]

@@ -1,11 +1,13 @@
 from rest_framework import permissions, viewsets
+from rest_framework.decorators import action
+from rest_framework.response import Response
 
 from apps.accounts.models import Role
 from apps.accounts.permissions import HasRole
 from apps.audit.models import log_action
 from apps.notifications.models import NotificationType, notify
 
-from .models import Batch, Enrolment, Lesson, Module, Program
+from .models import Batch, Enrolment, EnrolmentStatus, Lesson, Module, Program
 from .serializers import (
     BatchSerializer,
     EnrolmentSerializer,
@@ -124,30 +126,109 @@ class EnrolmentViewSet(viewsets.ModelViewSet):
         batch_id = self.request.query_params.get("batch")
         if batch_id:
             qs = qs.filter(batch_id=batch_id)
+        status_filter = self.request.query_params.get("status")
+        if status_filter:
+            qs = qs.filter(status=status_filter)
         return qs
 
     def perform_create(self, serializer):
         user = self.request.user
-        # Students may only enrol themselves; staff roles may enrol anyone.
+        # Students REQUEST enrolment (pending admin approval); staff roles
+        # enrolling someone directly bypasses the request step entirely,
+        # since they ARE the approver.
         if user.role == Role.STUDENT:
-            enrolment = serializer.save(student=user)
+            enrolment = serializer.save(student=user, status=EnrolmentStatus.PENDING)
         else:
             enrolment = serializer.save()
 
         log_action(
             user, "enrolment.created", enrolment,
             batch=str(enrolment.batch_id), student=str(enrolment.student_id),
+            status=enrolment.status,
         )
+
+        if enrolment.status == EnrolmentStatus.PENDING:
+            notify(
+                enrolment.student,
+                NotificationType.ENROLMENT,
+                title=f"Enrolment request sent: {enrolment.batch.program.title}",
+                body=f"Waiting for approval to join {enrolment.batch.name}.",
+            )
+            if enrolment.batch.instructor:
+                notify(
+                    enrolment.batch.instructor,
+                    NotificationType.ENROLMENT,
+                    title=f"New enrolment request: {enrolment.batch.name}",
+                    body=f"{enrolment.student.full_name} wants to join {enrolment.batch.program.title}.",
+                )
+            # The instructor may not be the one who approves — every Tenant
+            # Admin needs to know a request is waiting on them too.
+            from apps.accounts.models import User as AccountUser
+
+            for admin in AccountUser.objects.filter(role=Role.TENANT_ADMIN):
+                if admin.id == getattr(enrolment.batch.instructor, "id", None):
+                    continue  # already notified above
+                notify(
+                    admin,
+                    NotificationType.ENROLMENT,
+                    title=f"New enrolment request: {enrolment.batch.name}",
+                    body=f"{enrolment.student.full_name} wants to join {enrolment.batch.program.title}.",
+                )
+        else:
+            notify(
+                enrolment.student,
+                NotificationType.ENROLMENT,
+                title=f"You're enrolled in {enrolment.batch.program.title}",
+                body=f"Batch: {enrolment.batch.name}",
+            )
+            if enrolment.batch.instructor:
+                notify(
+                    enrolment.batch.instructor,
+                    NotificationType.ENROLMENT,
+                    title=f"New enrolment in {enrolment.batch.name}",
+                    body=f"{enrolment.student.full_name} joined {enrolment.batch.program.title}",
+                )
+
+    @action(detail=True, methods=["post"], permission_classes=[HasRole.for_roles(
+        Role.TENANT_ADMIN, Role.PROVIDER_ADMIN, Role.INSTRUCTOR
+    )])
+    def approve(self, request, pk=None):
+        """POST /api/enrolments/{id}/approve/ — approve a pending request."""
+        enrolment = self.get_object()
+        if enrolment.status != EnrolmentStatus.PENDING:
+            return Response(
+                {"detail": "Only pending requests can be approved."}, status=400
+            )
+        enrolment.status = EnrolmentStatus.ENROLLED
+        enrolment.save(update_fields=["status"])
+
+        log_action(request.user, "enrolment.approved", enrolment, batch=str(enrolment.batch_id))
         notify(
             enrolment.student,
             NotificationType.ENROLMENT,
-            title=f"You're enrolled in {enrolment.batch.program.title}",
-            body=f"Batch: {enrolment.batch.name}",
+            title=f"Enrolment approved: {enrolment.batch.program.title}",
+            body=f"You're now enrolled in {enrolment.batch.name}.",
         )
-        if enrolment.batch.instructor:
-            notify(
-                enrolment.batch.instructor,
-                NotificationType.ENROLMENT,
-                title=f"New enrolment in {enrolment.batch.name}",
-                body=f"{enrolment.student.full_name} joined {enrolment.batch.program.title}",
+        return Response(EnrolmentSerializer(enrolment).data)
+
+    @action(detail=True, methods=["post"], permission_classes=[HasRole.for_roles(
+        Role.TENANT_ADMIN, Role.PROVIDER_ADMIN, Role.INSTRUCTOR
+    )])
+    def reject(self, request, pk=None):
+        """POST /api/enrolments/{id}/reject/ — decline a pending request."""
+        enrolment = self.get_object()
+        if enrolment.status != EnrolmentStatus.PENDING:
+            return Response(
+                {"detail": "Only pending requests can be rejected."}, status=400
             )
+        enrolment.status = EnrolmentStatus.REJECTED
+        enrolment.save(update_fields=["status"])
+
+        log_action(request.user, "enrolment.rejected", enrolment, batch=str(enrolment.batch_id))
+        notify(
+            enrolment.student,
+            NotificationType.ENROLMENT,
+            title=f"Enrolment request declined: {enrolment.batch.program.title}",
+            body="Contact your administrator for details.",
+        )
+        return Response(EnrolmentSerializer(enrolment).data)
