@@ -1,5 +1,6 @@
 import csv
 
+from django.db import connection
 from django.http import HttpResponse
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -47,6 +48,34 @@ class EnrolmentSummaryReport(APIView):
             summary[key]["total"] += 1
 
         return Response({"batches": list(summary.values())})
+
+
+class EnrolmentExportAsync(APIView):
+    """
+    POST /api/reports/export/enrolments/async/
+    Optional body: {"program": "<id>", "batch": "<id>"}
+
+    Enqueues the export as a background task and returns immediately —
+    the user gets a Notification with a download link once it's ready.
+    Use this instead of the synchronous CSV endpoint for large tenants.
+    """
+
+    permission_classes = [CanViewReports]
+
+    def post(self, request):
+        from apps.reports.tasks import export_enrolments_async
+
+        filters = {
+            "program": request.data.get("program"),
+            "batch": request.data.get("batch"),
+        }
+        export_enrolments_async.delay(
+            connection.schema_name, str(request.user.id), filters
+        )
+        return Response(
+            {"detail": "Export started. You'll get a notification when it's ready."},
+            status=202,
+        )
 
 
 class EnrolmentExportCSV(APIView):

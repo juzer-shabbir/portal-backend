@@ -40,13 +40,26 @@ def notify(recipient, notification_type, title, body="", link=""):
     Create a Notification. Called from other apps at key events (enrolment
     created, quiz graded, assignment graded, etc.) — see
     docs/NOTIFICATIONS_AND_AUDIT.md for the full list of trigger points.
+
+    Also enqueues a background task to (eventually) email the recipient,
+    passing the CURRENT tenant schema explicitly since the Celery worker
+    that picks it up has no request context to resolve it from.
     """
     if recipient is None:
         return None
-    return Notification.objects.create(
+
+    notification = Notification.objects.create(
         recipient=recipient,
         notification_type=notification_type,
         title=title,
         body=body,
         link=link,
     )
+
+    from django.db import connection
+
+    from .tasks import send_notification_email
+
+    send_notification_email.delay(connection.schema_name, str(notification.id))
+
+    return notification

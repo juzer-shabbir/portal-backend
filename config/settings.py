@@ -47,6 +47,8 @@ TENANT_APPS = [
     "apps.progress",
     "apps.notifications",
     "apps.audit",
+    "apps.reports",
+    "apps.files",
     # More business-domain apps added in later phases live here.
 ]
 
@@ -166,11 +168,15 @@ AWS_S3_USE_SSL = os.getenv("MINIO_USE_SSL", "False") == "True"
 AWS_S3_ADDRESSING_STYLE = "path"
 
 # ---------------------------------------------------------------------------
-# Celery (configured now, task modules added in a later phase)
+# Celery — task modules: apps/notifications/tasks.py, apps/reports/tasks.py
 # ---------------------------------------------------------------------------
 
 CELERY_BROKER_URL = os.getenv("REDIS_URL", "redis://localhost:6379/0")
 CELERY_RESULT_BACKEND = os.getenv("REDIS_URL", "redis://localhost:6379/0")
+CELERY_ACCEPT_CONTENT = ["json"]
+CELERY_TASK_SERIALIZER = "json"
+CELERY_RESULT_SERIALIZER = "json"
+CELERY_TIMEZONE = "UTC"
 
 # ---------------------------------------------------------------------------
 # Standard Django settings

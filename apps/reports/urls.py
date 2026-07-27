@@ -1,6 +1,6 @@
 from django.urls import path
 
-from .views import EnrolmentExportCSV, EnrolmentSummaryReport
+from .views import EnrolmentExportAsync, EnrolmentExportCSV, EnrolmentSummaryReport
 
 urlpatterns = [
     path(
@@ -12,5 +12,10 @@ urlpatterns = [
         "reports/export/enrolments.csv",
         EnrolmentExportCSV.as_view(),
         name="enrolment-export-csv",
+    ),
+    path(
+        "reports/export/enrolments/async/",
+        EnrolmentExportAsync.as_view(),
+        name="enrolment-export-async",
     ),
 ]
