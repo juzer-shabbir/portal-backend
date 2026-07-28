@@ -15,6 +15,7 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(BASE_DIR / ".env")
 
 SECRET_KEY = os.getenv("DJANGO_SECRET_KEY", "change-me-in-production")
+OPENAI_API_KEY = os.getenv("OPENAI_API_KEY", "")
 DEBUG = os.getenv("DJANGO_DEBUG", "True") == "True"
 ALLOWED_HOSTS = os.getenv("DJANGO_ALLOWED_HOSTS", "localhost,127.0.0.1").split(",")
 
@@ -49,6 +50,7 @@ TENANT_APPS = [
     "apps.audit",
     "apps.reports",
     "apps.tenant_settings",
+    "apps.ai_generator",
     "apps.files",
 
     # More business-domain apps added in later phases live here.
