@@ -90,6 +90,9 @@ class Quiz(models.Model):
     pass_percentage = models.PositiveIntegerField(default=70)
     time_limit_minutes = models.PositiveIntegerField(default=0, help_text="0 = no limit")
     max_attempts = models.PositiveIntegerField(default=0, help_text="0 = unlimited")
+    # Lets staff hide a quiz from students (e.g. still being drafted, or
+    # temporarily disabled) without deleting all its questions/history.
+    is_active = models.BooleanField(default=True)
 
     class Meta:
         app_label = "progress"
@@ -102,6 +105,7 @@ class QuestionType(models.TextChoices):
     SINGLE_CHOICE = "single_choice", "Single Choice"
     MULTIPLE_CHOICE = "multiple_choice", "Multiple Choice"
     TRUE_FALSE = "true_false", "True / False"
+    TEXT_ANSWER = "text_answer", "Text Answer"
 
 
 class Question(models.Model):
@@ -111,6 +115,12 @@ class Question(models.Model):
     question_type = models.CharField(max_length=20, choices=QuestionType.choices)
     order = models.PositiveIntegerField(default=0)
     points = models.PositiveIntegerField(default=1)
+    # Only used for TEXT_ANSWER questions. Grading is a simple
+    # case-insensitive exact match — genuinely free-form short-answer
+    # grading (partial credit, synonyms, etc.) is out of scope for now.
+    # Left blank, a text-answer question is never auto-graded (scores 0) —
+    # a documented simplification, not a bug.
+    expected_answer = models.CharField(max_length=500, blank=True)
 
     class Meta:
         app_label = "progress"
@@ -155,8 +165,10 @@ class QuizAttempt(models.Model):
 
     def grade(self):
         """
-        Auto-grade: sum points for questions where the student's selected
-        choices exactly match the set of correct choices for that question.
+        Auto-grade: for choice-based questions, sum points where the
+        student's selected choices exactly match the correct set. For
+        text-answer questions, award points on a case-insensitive exact
+        match against the question's expected_answer (if one was set).
         """
         total_points = 0
         earned_points = 0
@@ -165,6 +177,13 @@ class QuizAttempt(models.Model):
             total_points += question.points
             answer = self.answers.filter(question=question).first()
             if not answer:
+                continue
+
+            if question.question_type == QuestionType.TEXT_ANSWER:
+                expected = question.expected_answer.strip().lower()
+                given = (answer.text_answer or "").strip().lower()
+                if expected and given == expected:
+                    earned_points += question.points
                 continue
 
             correct_choice_ids = set(
@@ -187,6 +206,8 @@ class QuizAnswer(models.Model):
     attempt = models.ForeignKey(QuizAttempt, on_delete=models.CASCADE, related_name="answers")
     question = models.ForeignKey(Question, on_delete=models.CASCADE, related_name="+")
     selected_choices = models.ManyToManyField(Choice, blank=True, related_name="+")
+    # Only used for TEXT_ANSWER questions.
+    text_answer = models.TextField(blank=True)
 
     class Meta:
         app_label = "progress"
@@ -206,6 +227,8 @@ class Assignment(models.Model):
     instructions = models.TextField(blank=True)
     max_score = models.PositiveIntegerField(default=100)
     due_at = models.DateTimeField(null=True, blank=True)
+    # Same purpose as Quiz.is_active — hide without deleting submission history.
+    is_active = models.BooleanField(default=True)
 
     class Meta:
         app_label = "progress"
@@ -230,8 +253,8 @@ class AssignmentSubmission(models.Model):
     )
 
     submission_text = models.TextField(blank=True)
-    # Placeholder until Phase 6 wires real S3/MinIO uploads — stores an
-    # object key/URL for a file the student uploaded.
+    # Populated via the same /api/uploads/ endpoint lessons use — the
+    # frontend just wasn't exposing an upload control for this field yet.
     submission_file_url = models.CharField(max_length=1000, blank=True)
 
     status = models.CharField(

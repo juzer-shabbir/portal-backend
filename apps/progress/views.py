@@ -74,6 +74,9 @@ class QuizViewSet(viewsets.ModelViewSet):
         lesson_id = self.request.query_params.get("lesson")
         if lesson_id:
             qs = qs.filter(lesson_id=lesson_id)
+        # Students never see a quiz that's been switched off.
+        if self.request.user.role == Role.STUDENT:
+            qs = qs.filter(is_active=True)
         return qs
 
     def get_serializer_context(self):
@@ -95,6 +98,11 @@ class QuestionViewSet(viewsets.ModelViewSet):
         if quiz_id:
             qs = qs.filter(quiz_id=quiz_id)
         return qs
+
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        context["reveal_answers"] = True  # only staff can reach this viewset at all
+        return context
 
 
 class QuizAttemptViewSet(viewsets.ModelViewSet):
@@ -123,7 +131,7 @@ class QuizAttemptViewSet(viewsets.ModelViewSet):
     def submit(self, request, pk=None):
         """
         POST /api/quiz-attempts/{id}/submit/
-        Body: {"answers": [{"question": "<id>", "selected_choices": ["<id>", ...]}, ...]}
+        Body: {"answers": [{"question": "<id>", "selected_choices": ["<id>", ...], "text_answer": "..."}, ...]}
         """
         attempt = self.get_object()
         if attempt.student != request.user:
@@ -142,7 +150,9 @@ class QuizAttemptViewSet(viewsets.ModelViewSet):
             answer, _ = QuizAnswer.objects.get_or_create(
                 attempt=attempt, question=item["question"]
             )
-            answer.selected_choices.set(item["selected_choices"])
+            answer.selected_choices.set(item.get("selected_choices", []))
+            answer.text_answer = item.get("text_answer", "")
+            answer.save(update_fields=["text_answer"])
 
         score = attempt.grade()
         log_action(
@@ -178,6 +188,8 @@ class AssignmentViewSet(viewsets.ModelViewSet):
         lesson_id = self.request.query_params.get("lesson")
         if lesson_id:
             qs = qs.filter(lesson_id=lesson_id)
+        if self.request.user.role == Role.STUDENT:
+            qs = qs.filter(is_active=True)
         return qs
 
 

@@ -91,6 +91,10 @@ class EnrolmentSerializer(serializers.ModelSerializer):
         student = attrs.get("student", getattr(self.instance, "student", None))
 
         if self.instance is None:
+            if batch.program.status != "published":
+                raise serializers.ValidationError(
+                    "This program isn't open for enrolment yet."
+                )
             # A previously dropped or rejected request shouldn't block a
             # fresh one — only an active/pending/completed record counts
             # as "already has a relationship with this batch".

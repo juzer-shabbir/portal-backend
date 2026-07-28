@@ -7,7 +7,7 @@ from apps.accounts.permissions import HasRole
 from apps.audit.models import log_action
 from apps.notifications.models import NotificationType, notify
 
-from .models import Batch, Enrolment, EnrolmentStatus, Lesson, Module, Program
+from .models import Batch, Enrolment, EnrolmentStatus, Lesson, Module, Program, ProgramStatus
 from .serializers import (
     BatchSerializer,
     EnrolmentSerializer,
@@ -39,6 +39,10 @@ class ProgramViewSet(viewsets.ModelViewSet):
         program_status = self.request.query_params.get("status")
         if program_status:
             qs = qs.filter(status=program_status)
+        # Students only ever see published programs — draft/archived are
+        # for staff eyes only until explicitly published.
+        if self.request.user.role == Role.STUDENT:
+            qs = qs.filter(status=ProgramStatus.PUBLISHED)
         return qs
 
     def perform_create(self, serializer):
@@ -102,6 +106,10 @@ class BatchViewSet(viewsets.ModelViewSet):
         program_id = self.request.query_params.get("program")
         if program_id:
             qs = qs.filter(program_id=program_id)
+        # A batch under a draft/archived program shouldn't be browsable or
+        # joinable by students, even if the batch itself is "active".
+        if self.request.user.role == Role.STUDENT:
+            qs = qs.filter(program__status=ProgramStatus.PUBLISHED)
         return qs
 
 

@@ -7,6 +7,7 @@ from .models import (
     Choice,
     LessonProgress,
     Question,
+    QuestionType,
     Quiz,
     QuizAnswer,
     QuizAttempt,
@@ -42,14 +43,53 @@ class ChoiceSerializer(serializers.ModelSerializer):
 
 
 class QuestionSerializer(serializers.ModelSerializer):
-    choices = ChoiceSerializer(many=True)
+    choices = ChoiceSerializer(many=True, required=False, default=list)
 
     class Meta:
         model = Question
-        fields = ["id", "quiz", "text", "question_type", "order", "points", "choices"]
+        fields = [
+            "id", "quiz", "text", "question_type", "order", "points",
+            "expected_answer", "choices",
+        ]
+
+    def to_representation(self, instance):
+        data = super().to_representation(instance)
+        request = self.context.get("request")
+        # A text-answer question's expected_answer IS the answer key —
+        # never show it to students, same principle as hiding is_correct.
+        if request and not self.context.get("reveal_answers", False):
+            from apps.accounts.models import Role
+
+            if getattr(request.user, "role", None) == Role.STUDENT:
+                data.pop("expected_answer", None)
+        return data
+
+    def validate(self, attrs):
+        question_type = attrs.get("question_type", getattr(self.instance, "question_type", None))
+        choices = attrs.get("choices", [])
+
+        if question_type == QuestionType.TEXT_ANSWER:
+            return attrs  # choices not required/used for free-text questions
+
+        if not choices or len(choices) < 2:
+            raise serializers.ValidationError(
+                {"choices": "Choice-based questions need at least 2 choices."}
+            )
+
+        correct_count = sum(1 for c in choices if c.get("is_correct"))
+        if correct_count == 0:
+            raise serializers.ValidationError(
+                {"choices": "Mark at least one choice as correct."}
+            )
+        if question_type in (QuestionType.SINGLE_CHOICE, QuestionType.TRUE_FALSE) and correct_count > 1:
+            raise serializers.ValidationError(
+                {"choices": "Single choice / true-false questions can only have one correct answer."}
+            )
+
+        return attrs
 
     def create(self, validated_data):
-        choices_data = validated_data.pop("choices")
+        choices_data = validated_data.pop("choices", [])
         question = Question.objects.create(**validated_data)
         for choice_data in choices_data:
             Choice.objects.create(question=question, **choice_data)
@@ -62,9 +102,14 @@ class QuizSerializer(serializers.ModelSerializer):
     class Meta:
         model = Quiz
         fields = [
-            "id", "lesson", "title", "description",
+            "id", "lesson", "title", "description", "is_active",
             "pass_percentage", "time_limit_minutes", "max_attempts", "questions",
         ]
+
+    def validate_pass_percentage(self, value):
+        if not (0 <= value <= 100):
+            raise serializers.ValidationError("Must be between 0 and 100.")
+        return value
 
 
 class QuizAnswerInputSerializer(serializers.Serializer):
@@ -72,8 +117,9 @@ class QuizAnswerInputSerializer(serializers.Serializer):
 
     question = serializers.PrimaryKeyRelatedField(queryset=Question.objects.all())
     selected_choices = serializers.PrimaryKeyRelatedField(
-        queryset=Choice.objects.all(), many=True
+        queryset=Choice.objects.all(), many=True, required=False, default=list
     )
+    text_answer = serializers.CharField(required=False, allow_blank=True, default="")
 
 
 class QuizAttemptSerializer(serializers.ModelSerializer):
@@ -90,6 +136,8 @@ class QuizAttemptSerializer(serializers.ModelSerializer):
     def validate_quiz(self, quiz):
         request = self.context["request"]
         if self.instance is None:
+            if not quiz.is_active:
+                raise serializers.ValidationError("This quiz isn't currently available.")
             existing_attempts = QuizAttempt.objects.filter(
                 quiz=quiz, student=request.user
             ).count()
@@ -119,7 +167,12 @@ class QuizAttemptSerializer(serializers.ModelSerializer):
 class AssignmentSerializer(serializers.ModelSerializer):
     class Meta:
         model = Assignment
-        fields = ["id", "lesson", "title", "instructions", "max_score", "due_at"]
+        fields = ["id", "lesson", "title", "instructions", "max_score", "due_at", "is_active"]
+
+    def validate_max_score(self, value):
+        if value < 1:
+            raise serializers.ValidationError("Must be at least 1.")
+        return value
 
 
 class AssignmentSubmissionSerializer(serializers.ModelSerializer):
@@ -132,6 +185,15 @@ class AssignmentSubmissionSerializer(serializers.ModelSerializer):
         read_only_fields = [
             "student", "status", "submitted_at", "grade", "feedback", "graded_by", "graded_at",
         ]
+
+    def validate(self, attrs):
+        text = attrs.get("submission_text", "").strip()
+        file_url = attrs.get("submission_file_url", "").strip()
+        if self.instance is None and not text and not file_url:
+            raise serializers.ValidationError(
+                "Submit either some text or attach a file (or both)."
+            )
+        return attrs
 
     def create(self, validated_data):
         validated_data["student"] = self.context["request"].user
