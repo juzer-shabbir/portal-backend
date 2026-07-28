@@ -8,7 +8,7 @@ from .models import TenantSettings
 class TenantSettingsSerializer(serializers.ModelSerializer):
     class Meta:
         model = TenantSettings
-        fields = ["allowed_file_extensions", "max_upload_size_mb", "updated_at"]
+        fields = ["allowed_file_extensions", "max_upload_size_mb", "logo_url", "updated_at"]
         read_only_fields = ["updated_at"]
 
     def validate_allowed_file_extensions(self, value):

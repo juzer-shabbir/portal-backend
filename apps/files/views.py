@@ -21,7 +21,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 # Keeps uploads organized in the bucket and prevents arbitrary path traversal.
-ALLOWED_PREFIXES = {"lessons", "assignment-submissions"}
+ALLOWED_PREFIXES = {"lessons", "assignment-submissions", "tenant-logo"}
 
 
 class FileUploadView(APIView):

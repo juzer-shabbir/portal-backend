@@ -4,9 +4,10 @@ from django.db import models
 class TenantSettings(models.Model):
     """
     Singleton settings row for the CURRENT tenant schema — each tenant has
-    exactly one of these, configuring limits for its own uploads. Lives in
-    TENANT_APPS (not the public control plane), so every tenant's settings
-    are completely independent of every other tenant's.
+    exactly one of these, configuring limits for its own uploads and its
+    branding. Lives in TENANT_APPS (not the public control plane), so
+    every tenant's settings are completely independent of every other
+    tenant's.
     """
 
     allowed_file_extensions = models.CharField(
@@ -15,6 +16,11 @@ class TenantSettings(models.Model):
         help_text="Comma-separated, e.g. '.pdf,.docx,.mp4'",
     )
     max_upload_size_mb = models.PositiveIntegerField(default=25)
+
+    # Branding — a Tenant Admin can upload their own organization's logo,
+    # shown throughout their portal instead of the product's default mark.
+    logo_url = models.CharField(max_length=1000, blank=True)
+
     updated_at = models.DateTimeField(auto_now=True)
 
     class Meta:
