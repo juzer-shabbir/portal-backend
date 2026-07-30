@@ -51,6 +51,7 @@ TENANT_APPS = [
     "apps.reports",
     "apps.tenant_settings",
     "apps.ai_generator",
+    "apps.lesson_viewer", 
     "apps.files",
 
     # More business-domain apps added in later phases live here.

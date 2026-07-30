@@ -20,6 +20,20 @@ class CustomTokenObtainPairSerializer(TokenObtainPairSerializer):
         token["full_name"] = user.full_name
         return token
 
+    def validate(self, attrs):
+        data = super().validate(attrs)
+        try:
+            from apps.audit.models import log_action
+
+            log_action(self.user, "user.login")
+        except Exception:
+            # Audit logging is a nice-to-have — apps.audit only exists in
+            # tenant schemas, not the public schema, so Provider Admin
+            # logins (which authenticate against public) would otherwise
+            # break here. A logging failure must never block a real login.
+            pass
+        return data
+
 
 class UserSerializer(serializers.ModelSerializer):
     class Meta:
@@ -74,17 +88,12 @@ class InvitationCreateSerializer(serializers.ModelSerializer):
     class Meta:
         model = Invitation
         fields = ["email", "role", "token", "expires_at"]
-        # token/expires_at are set by the server on create, never supplied
-        # by the client — but ARE returned in the response, since without
-        # real email delivery this is how the admin hands the invitation
-        # to the invitee (e.g. copy a registration link).
         read_only_fields = ["token", "expires_at"]
 
     def validate_role(self, value):
         request = self.context["request"]
         inviter_role = request.user.role
 
-        # Only a Provider Admin may invite another Provider Admin.
         if value == Role.PROVIDER_ADMIN and inviter_role != Role.PROVIDER_ADMIN:
             raise serializers.ValidationError(
                 "Only a Provider Admin can invite another Provider Admin."

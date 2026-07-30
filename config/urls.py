@@ -20,5 +20,6 @@ urlpatterns = [
     path("api/", include("apps.reports.urls")),
     path("api/", include("apps.tenant_settings.urls")),
     path("api/", include("apps.ai_generator.urls")),
+    path("api/", include("apps.lesson_viewer.urls")),
     path("api/", include("apps.files.urls")),
 ]

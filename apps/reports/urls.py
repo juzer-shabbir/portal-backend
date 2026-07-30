@@ -1,5 +1,6 @@
 from django.urls import path
 
+from .dashboard_views import AdminDashboardView, StudentDashboardView
 from .views import EnrolmentExportAsync, EnrolmentExportCSV, EnrolmentSummaryReport
 
 urlpatterns = [
@@ -17,5 +18,15 @@ urlpatterns = [
         "reports/export/enrolments/async/",
         EnrolmentExportAsync.as_view(),
         name="enrolment-export-async",
+    ),
+    path(
+        "reports/student-dashboard/",
+        StudentDashboardView.as_view(),
+        name="student-dashboard",
+    ),
+    path(
+        "reports/admin-dashboard/",
+        AdminDashboardView.as_view(),
+        name="admin-dashboard",
     ),
 ]
