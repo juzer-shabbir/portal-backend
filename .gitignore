@@ -4,3 +4,7 @@ __pycache__/
 .venv/
 db.sqlite3
 enrolments.csv
+
+# Temp artifacts from AI-assisted file transfers
+*.zip
+_*_incoming/
