@@ -57,6 +57,8 @@ class ProgramNavigatorView(APIView):
         from apps.programs.models import Enrolment, Lesson, Module, Program
         from apps.progress.models import LessonProgress
 
+        from .models import LessonAIInteraction
+
         program = Program.objects.filter(id=program_id).first()
         if not program:
             return Response({"detail": "Program not found."}, status=404)
@@ -80,6 +82,23 @@ class ProgramNavigatorView(APIView):
                 ).values_list("lesson_id", flat=True)
             )
 
+        # Which lessons in this program already have a saved note or AI
+        # interaction for this student — powers small flag icons in the
+        # sidebar so a returning student can spot "I left something here"
+        # without opening every lesson.
+        lesson_ids_with_notes = set(
+            LessonNote.objects.filter(
+                student=request.user, lesson__module__program=program
+            )
+            .exclude(content="")
+            .values_list("lesson_id", flat=True)
+        )
+        lesson_ids_with_ai = set(
+            LessonAIInteraction.objects.filter(
+                student=request.user, lesson__module__program=program
+            ).values_list("lesson_id", flat=True)
+        )
+
         modules_data = []
         total = 0
         completed = 0
@@ -97,6 +116,8 @@ class ProgramNavigatorView(APIView):
                         "content_type": lesson.content_type,
                         "duration_minutes": lesson.duration_minutes,
                         "completed": is_done,
+                        "has_notes": lesson.id in lesson_ids_with_notes,
+                        "has_ai_history": lesson.id in lesson_ids_with_ai,
                     }
                 )
             modules_data.append(
